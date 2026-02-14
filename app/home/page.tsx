@@ -1,3 +1,5 @@
+"use client";
+import { useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Slider from "@/components/Slider";
 import ProductCard from "@/components/ProductCard";
