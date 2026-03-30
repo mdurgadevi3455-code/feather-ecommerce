@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ShoppingCart, LogOut, Package } from "lucide-react";
+import { ShoppingCart, LogOut, Package, Heart } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { supabase } from "@/lib/supabaseClient";
 import { useRouter } from "next/navigation";
@@ -21,47 +21,37 @@ export default function Navbar() {
       {/* Logo */}
       <Link
         href="/home"
-        className="flex items-center gap-2
-                   transition-all duration-200
-                   hover:text-white hover:scale-105"
+        className="flex items-center gap-2 hover:scale-105 transition"
       >
-        <span className="flex items-center gap-2 text-xl font-semibold">
-          🪶 Feather
-        </span>
+        <span className="text-xl font-semibold">🪶 Feather</span>
       </Link>
 
       {/* Right side */}
       <div className="flex items-center gap-6">
 
         {/* Orders */}
-        <Link
-          href="/orders"
-          className="flex items-center gap-2
-                     transition-all duration-200
-                     hover:text-white hover:scale-105"
-        >
+        <Link href="/orders" className="flex items-center gap-2 hover:scale-105 transition">
           <Package size={20} />
           Orders
         </Link>
 
-        {/* Cart */}
+        {/* ❤️ Wishlist */}
         <Link
-          href="/cart"
-          className="flex items-center gap-2
-                     transition-all duration-200
-                     hover:text-white hover:scale-105"
+          href="/wishlist"
+          className="flex items-center gap-2 hover:scale-105 transition"
         >
+          <Heart size={20} />
+          Wishlist
+        </Link>
+
+        {/* Cart */}
+        <Link href="/cart" className="flex items-center gap-2 hover:scale-105 transition">
           <ShoppingCart size={20} />
           Cart ({cart.length})
         </Link>
 
         {/* Logout */}
-        <button
-          onClick={handleLogout}
-          className="flex items-center gap-2
-                     transition-all duration-200
-                     hover:text-white hover:scale-105"
-        >
+        <button onClick={handleLogout} className="flex items-center gap-2 hover:scale-105 transition">
           <LogOut size={18} />
           Logout
         </button>

@@ -1,139 +1,193 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import Navbar from "@/components/Navbar";
+import { useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { supabase } from "@/lib/supabaseClient";
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { products } from "@/data/products";
 
 export default function Checkout() {
-  const { cart, clearCart } = useCart();
   const router = useRouter();
-  const [userId, setUserId] = useState<string | null>(null);
-  const [paymentType, setPaymentType] = useState("COD");
 
-  const total = cart.reduce(
+  const { cart = [], userId, clearCart } = useCart();
+
+  const [paymentMethod, setPaymentMethod] = useState("");
+  const [upiApp, setUpiApp] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [buyNowItem, setBuyNowItem] = useState<any>(null);
+
+  // ✅ Get Buy Now product (NO loading bug)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("buyNow");
+
+    if (id) {
+      const product = products.find(
+        (p) => p.id.toString() === id
+      );
+
+      if (product) {
+        setBuyNowItem({ ...product, quantity: 1 });
+      }
+    }
+  }, []);
+
+  // ✅ Decide items
+  const finalItems = buyNowItem ? [buyNowItem] : cart;
+  const isBuyNow = !!buyNowItem;
+
+  // ✅ Total
+  const total = finalItems.reduce(
     (sum: number, item: any) =>
       sum + item.price * item.quantity,
     0
   );
 
-  useEffect(() => {
-    const getUser = async () => {
-      const { data } = await supabase.auth.getUser();
-      setUserId(data?.user?.id ?? null);
-    };
-    getUser();
-  }, []);
-
   const handlePlaceOrder = async () => {
-    if (!userId) return;
+    if (!paymentMethod) return alert("Select payment method");
 
-    // 1️⃣ Insert into orders table
-    const { data: orderData, error } = await supabase
-      .from("orders")
-      .insert([
-        {
-          user_id: userId,
-          total_amount: total,
-          payment_type: paymentType,
-        },
-      ])
-      .select()
-      .single();
-
-    if (error) {
-      alert("Something went wrong");
-      return;
+    if (paymentMethod === "UPI" && !upiApp) {
+      return alert("Select UPI app");
     }
 
-    // 2️⃣ Insert order items
-    const orderItems = cart.map((item: any) => ({
-      order_id: orderData.id,
-      product_id: item.product_id,
-      name: item.name,
-      price: item.price,
-      quantity: item.quantity,
-      image: item.image,
-    }));
+    if (!userId) return alert("Login first");
+    if (finalItems.length === 0) return alert("No items");
 
-    await supabase.from("order_items").insert(orderItems);
+    setLoading(true);
 
-    // 3️⃣ Success popup
-    alert("🎉 Order placed successfully!");
+    try {
+      // 1️⃣ Create Order
+      const { data: order, error } = await supabase
+        .from("orders")
+        .insert([
+          {
+            user_id: userId,
+            total_amount: total,
+            payment_type:
+              paymentMethod === "UPI"
+                ? `UPI - ${upiApp}`
+                : paymentMethod,
+          },
+        ])
+        .select()
+        .single();
 
-    // 4️⃣ Clear cart
-    clearCart();
+      if (error) throw error;
 
-    // 5️⃣ Go to Orders page
-    router.push("/orders");
+      // 2️⃣ Insert Order Items
+      const orderItems = finalItems.map((item: any) => ({
+        order_id: order.id,
+        product_id: item.product_id || item.id,
+        name: item.name,
+        price: item.price,
+        quantity: item.quantity,
+        image: item.image,
+      }));
+
+      const { error: itemError } = await supabase
+        .from("order_items")
+        .insert(orderItems);
+
+      if (itemError) throw itemError;
+
+      // ✅ Clear cart ONLY if cart checkout
+      if (!isBuyNow) {
+        await clearCart();
+      }
+
+      alert("Order placed successfully 🎉");
+      router.push("/orders");
+
+    } catch (err) {
+      console.error(err);
+      alert("Order failed");
+    }
+
+    setLoading(false);
   };
 
   return (
     <>
       <Navbar />
 
-      <div className="p-8 max-w-4xl mx-auto">
-        <h2 className="text-2xl font-semibold mb-6">
-          Checkout
-        </h2>
+      <div className="p-6 max-w-3xl mx-auto">
+        <h1 className="text-2xl font-bold mb-6">Checkout</h1>
 
-        {/* Ordered Products */}
-        <div className="space-y-4">
-          {cart.map((item: any) => (
+        {/* 🛒 Items */}
+        {finalItems.length === 0 ? (
+          <p className="text-gray-500">No items to checkout</p>
+        ) : (
+          finalItems.map((item: any, i: number) => (
             <div
-              key={item.product_id}
-              className="flex gap-4 border p-4 rounded-lg"
+              key={i}
+              className="flex justify-between items-center border-b py-3"
             >
-              <img
-                src={item.image}
-                className="w-20 h-20 rounded"
-              />
-              <div>
-                <h3 className="font-semibold">
-                  {item.name}
-                </h3>
-                <p>Qty: {item.quantity}</p>
-                <p>
-                  ₹ {item.price * item.quantity}
-                </p>
+              <div className="flex gap-3 items-center">
+                <img
+                  src={item.image}
+                  className="w-14 h-14 rounded object-cover"
+                  alt={item.name}
+                />
+                <div>
+                  <p className="font-medium">{item.name}</p>
+                  <p className="text-sm text-gray-500">
+                    ₹{item.price} × {item.quantity}
+                  </p>
+                </div>
               </div>
+
+              <p className="font-semibold">
+                ₹{item.price * item.quantity}
+              </p>
             </div>
-          ))}
-        </div>
+          ))
+        )}
 
-        {/* Payment Options */}
-        <div className="mt-8">
-          <h3 className="font-semibold mb-2">
-            Select Payment Method
-          </h3>
+        {/* 💳 Payment */}
+        <select
+          value={paymentMethod}
+          onChange={(e) => {
+            setPaymentMethod(e.target.value);
+            setUpiApp(""); // reset UPI if changed
+          }}
+          className="border p-2 mt-4 w-full rounded-lg"
+        >
+          <option value="">Select Payment Method</option>
+          <option value="COD">Cash on Delivery</option>
+          <option value="UPI">UPI</option>
+          <option value="Card">Card</option>
+        </select>
 
+        {/* 🔥 UPI App Selection */}
+        {paymentMethod === "UPI" && (
           <select
-            value={paymentType}
-            onChange={(e) =>
-              setPaymentType(e.target.value)
-            }
-            className="border p-2 rounded-lg"
+            value={upiApp}
+            onChange={(e) => setUpiApp(e.target.value)}
+            className="border p-2 mt-3 w-full rounded-lg"
           >
-            <option value="COD">Cash on Delivery</option>
-            <option value="UPI">UPI</option>
-            <option value="EMI">EMI</option>
+            <option value="">Select UPI App</option>
+            <option value="GPay">Google Pay</option>
+            <option value="PhonePe">PhonePe</option>
+            <option value="Paytm">Paytm</option>
+            <option value="Other">Other UPI</option>
           </select>
+        )}
+
+        {/* 💰 Total */}
+        <div className="flex justify-between mt-4 text-lg font-semibold">
+          <span>Total</span>
+          <span>₹{total}</span>
         </div>
 
-        {/* Total & Place Order */}
-        <div className="mt-8 flex justify-between items-center">
-          <h3 className="font-bold text-lg">
-            Total: ₹ {total}
-          </h3>
-
-          <button
-            onClick={handlePlaceOrder}
-            className="bg-yellow-500 text-white px-6 py-3 rounded-lg hover:bg-yellow-600 active:scale-95 transition-all"
-          >
-            Place Order
-          </button>
-        </div>
+        {/* 🟠 Buy Now */}
+        <button
+          onClick={handlePlaceOrder}
+          disabled={loading}
+          className="w-full mt-5 py-3 rounded-lg font-semibold text-black bg-[#F59E0B] hover:bg-[#D97706] hover:shadow-lg transition-all duration-200 active:scale-95"
+        >
+          {loading ? "Processing..." : "Buy Now"}
+        </button>
       </div>
     </>
   );
