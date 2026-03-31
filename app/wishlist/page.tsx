@@ -3,18 +3,23 @@
 import { useEffect, useState } from "react";
 import Navbar from "@/components/Navbar";
 import { supabase } from "@/lib/supabaseClient";
+import { useCart } from "@/context/CartContext";
+import { Check } from "lucide-react";
 
 export default function Wishlist() {
   const [items, setItems] = useState<any[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const { addToCart, cart } = useCart();
+
+  // ✅ Track added items
+  const [addedItems, setAddedItems] = useState<number[]>([]);
+
   useEffect(() => {
     const fetchWishlist = async () => {
       try {
         const { data: userData } = await supabase.auth.getUser();
-
-        // ✅ FIXED: no undefined issue
         const uid = userData?.user?.id ?? null;
         setUserId(uid);
 
@@ -44,7 +49,7 @@ export default function Wishlist() {
     fetchWishlist();
   }, []);
 
-  // ✅ Remove item
+  // ❤️ Remove item
   const removeItem = async (productId: number) => {
     if (!userId) return;
 
@@ -59,6 +64,20 @@ export default function Wishlist() {
     );
   };
 
+  // 🛒 Add to cart
+  const handleAddToCart = (item: any) => {
+    addToCart({
+      id: item.product_id,
+      name: item.name,
+      brand: item.brand,
+      price: item.price,
+      image: item.image,
+    });
+
+    // ✅ Mark as added
+    setAddedItems((prev) => [...prev, item.product_id]);
+  };
+
   return (
     <>
       <Navbar />
@@ -66,7 +85,6 @@ export default function Wishlist() {
       <div className="p-6 max-w-5xl mx-auto">
         <h1 className="text-2xl font-bold mb-6">❤️ Wishlist</h1>
 
-        {/* 🔄 Loading */}
         {loading ? (
           <p className="text-center text-gray-500">Loading...</p>
         ) : !userId ? (
@@ -79,33 +97,64 @@ export default function Wishlist() {
           </p>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className="border p-4 rounded-xl shadow hover:shadow-md transition"
-              >
-                <img
-                  src={item.image}
-                  className="h-40 w-full object-cover rounded"
-                  alt={item.name}
-                />
+            {items.map((item) => {
+              const isAdded =
+                addedItems.includes(item.product_id) ||
+                cart.some(
+                  (c: any) => c.product_id === item.product_id
+                );
 
-                <h3 className="mt-2 font-semibold">{item.name}</h3>
-                <p className="text-gray-600">{item.brand}</p>
-                <p className="font-bold mt-1">₹{item.price}</p>
-
-                {/* ❤️ Remove */}
-                <button
-                  onClick={() => removeItem(item.product_id)}
-                  className="mt-3 w-full py-2 rounded-lg text-red-500 border border-red-500 hover:bg-red-50 transition"
+              return (
+                <div
+                  key={item.id}
+                  className="relative border p-4 rounded-xl shadow hover:shadow-md transition"
                 >
-                  Remove ❤️
-                </button>
-              </div>
-            ))}
+                  {/* ❤️ Heart */}
+                  <button
+                    onClick={() => removeItem(item.product_id)}
+                    className="absolute top-3 right-3 w-10 h-10 flex items-center justify-center 
+                               bg-white rounded-full shadow-md hover:scale-110 transition"
+                  >
+                    <span className="text-red-500 text-lg">❤️</span>
+                  </button>
+
+                  {/* Image */}
+                  <img
+                    src={item.image}
+                    className="h-40 w-full object-cover rounded"
+                    alt={item.name}
+                  />
+
+                  {/* Info */}
+                  <h3 className="mt-2 font-semibold">{item.name}</h3>
+                  <p className="text-gray-600">{item.brand}</p>
+                  <p className="font-bold mt-1">₹{item.price}</p>
+
+                  {/* 🛒 Button */}
+                  <button
+                    onClick={() => handleAddToCart(item)}
+                    disabled={isAdded}
+                    className={`mt-3 w-full py-2 rounded-lg font-semibold transition
+                      ${
+                        isAdded
+                          ? "bg-green-500 text-white cursor-not-allowed flex items-center justify-center gap-2"
+                          : "bg-[#F2C200] text-black hover:bg-[#E6B800]"
+                      }`}
+                  >
+                    {isAdded ? (
+                      <>
+                        <Check size={18} /> Added
+                      </>
+                    ) : (
+                      "Add to Cart"
+                    )}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
     </>
   );
-}  
+}
